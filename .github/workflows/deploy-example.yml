@@ -6,7 +6,6 @@ on:
     branches: [main]
 
 permissions:
-  actions: read
   contents: read
   pages: write
   id-token: write
@@ -36,32 +35,51 @@ jobs:
       - name: Setup Pages
         uses: actions/configure-pages@v5
         with:
-          # Automatically enable GitHub Pages so the deploy doesn't fail on repositories where it hasn't been configured yet.
           enablement: true
 
       - name: Upload artifact
+        id: upload
         uses: actions/upload-pages-artifact@v3
         with:
           name: github-pages-${{ github.run_attempt }}
           path: './example-dist'
 
-      - name: Wait for artifact visibility
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ARTIFACT_NAME: github-pages-${{ github.run_attempt }}
-        run: |
-          for attempt in {1..30}; do
-            count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=$ARTIFACT_NAME" --jq '.total_count')
-            if [ "$count" -eq 1 ]; then
-              exit 0
-            fi
-            sleep 2
-          done
-          echo "::error::Uploaded artifact is not visible in the workflow run."
-          exit 1
-
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/github-script@v8
+        env:
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact_id }}
         with:
-          artifact_name: github-pages-${{ github.run_attempt }}
+          script: |
+            // The upload output avoids the internal artifact listing returning an empty list
+            // while the uploaded artifact is already visible through the REST API.
+            const { owner, repo } = context.repo;
+            const { data: deployment } = await github.request('POST /repos/{owner}/{repo}/pages/deployments', {
+              owner,
+              repo,
+              artifact_id: Number(process.env.ARTIFACT_ID),
+              pages_build_version: context.sha,
+              oidc_token: await core.getIDToken(),
+            });
+            core.setOutput('page_url', deployment.page_url);
+            const deploymentId = deployment.id;
+            try {
+              const deadline = Date.now() + 600_000;
+              while (Date.now() < deadline) {
+                const { data } = await github.request('GET /repos/{owner}/{repo}/pages/deployments/{deployment_id}', {
+                  owner, repo, deployment_id: deploymentId,
+                });
+                core.info(`Deployment status: ${data.status}`);
+                if (data.status === 'succeed') return;
+                if (['deployment_failed', 'deployment_content_failed', 'deployment_cancelled', 'deployment_lost'].includes(data.status)) {
+                  throw new Error(`Pages deployment failed: ${data.status}`);
+                }
+                await new Promise(resolve => setTimeout(resolve, 5_000));
+              }
+              throw new Error('Pages deployment timed out after 10 minutes');
+            } catch (error) {
+              await github.request('POST /repos/{owner}/{repo}/pages/deployments/{deployment_id}/cancel', {
+                owner, repo, deployment_id: deploymentId,
+              }).catch(cancelError => core.warning(`Could not cancel deployment: ${cancelError.message}`));
+              throw error;
+            }
