@@ -57,7 +57,7 @@ jobs:
             const { data: deployment } = await github.request('POST /repos/{owner}/{repo}/pages/deployments', {
               owner,
               repo,
-              artifact_id: process.env.ARTIFACT_ID,
+              artifact_id: Number(process.env.ARTIFACT_ID),
               pages_build_version: context.sha,
               oidc_token: await core.getIDToken(),
             });
