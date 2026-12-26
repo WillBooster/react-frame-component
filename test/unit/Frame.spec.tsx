@@ -1,5 +1,4 @@
 import { render, waitFor } from '@testing-library/react';
-import PropTypes from 'prop-types';
 import type { ReactElement } from 'react';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,31 +8,6 @@ import { useFrame } from '../../src/Context';
 import ForwardedRefFrame, { Frame } from '../../src/Frame';
 
 const getColour = (e: Element): string => globalThis.getComputedStyle(e).getPropertyValue('color');
-
-const LegacyContextChild = Object.assign(
-  (_props: unknown, context: { color: string }) => <div className="childDiv">{context.color}</div>,
-  { contextTypes: { color: PropTypes.string.isRequired } }
-);
-
-class LegacyContextParent extends React.Component<{ children: ReactElement }> {
-  static childContextTypes = {
-    color: PropTypes.string,
-  };
-  getChildContext(): { color: string } {
-    return { color: 'purple' };
-  }
-  override render(): ReactElement {
-    return <div>{this.props.children}</div>;
-  }
-}
-
-const LegacyContextTestComponent = (): ReactElement => (
-  <LegacyContextParent>
-    <Frame>
-      <LegacyContextChild />
-    </Frame>
-  </LegacyContextParent>
-);
 
 describe('The Frame Component', () => {
   let div: HTMLDivElement | undefined;
@@ -215,7 +189,14 @@ describe('The Frame Component', () => {
   });
 
   it('should pass context to components in the frame', async () => {
-    render(<LegacyContextTestComponent />);
+    const ColorContext = React.createContext('black');
+    render(
+      <ColorContext.Provider value="purple">
+        <Frame>
+          <ColorContext.Consumer>{(color) => <div className="childDiv">{color}</div>}</ColorContext.Consumer>
+        </Frame>
+      </ColorContext.Provider>
+    );
 
     await waitFor(() => {
       const iframe = document.querySelector('iframe');
