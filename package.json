@@ -69,7 +69,7 @@
     "@tsconfig/bun": "1.0.10",
     "@tsconfig/node-lts": "24.0.0",
     "@tsconfig/node-ts": "23.6.4",
-    "@types/bun": "1.4.5",
+    "@types/bun": "1.5.0",
     "@types/node": "26.1.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
